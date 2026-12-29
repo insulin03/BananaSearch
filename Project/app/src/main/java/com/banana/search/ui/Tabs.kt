@@ -455,6 +455,8 @@ internal fun ParamsTab(host: AppHost) {
     var low by remember { mutableFloatStateOf(host.lowThreshold()) }
     var topK by remember { mutableIntStateOf(host.topK()) }
     var alpha by remember { mutableFloatStateOf(host.barAlpha()) }
+    var panelAlpha by remember { mutableFloatStateOf(host.panelAlpha()) }
+    var compact by remember { mutableStateOf(host.compactMode()) }
     var panelW by remember { mutableIntStateOf(host.panelWidthDp()) }
     var panelH by remember { mutableIntStateOf(host.panelHeightDp()) }
 
@@ -616,12 +618,22 @@ internal fun ParamsTab(host: AppHost) {
             3,
             "结果面板",
             locked = running,
-            help = "展示候选数：结果小窗里列出的本地题库候选题条数，默认 3 条。\n\n" +
+            help = "简洁模式：结果小窗只渲染题干、选项与答案（选择题显示“字母. 选项文本”），" +
+                "不显示状态行、接近率、耗时等冗余信息。\n\n" +
+                "展示候选数：结果小窗里列出的本地题库候选题条数，默认 3 条；简洁模式固定只显示最佳候选。\n\n" +
                 "按钮透明度：圆形按钮与方块按钮的不透明度，调低可以减少对屏幕内容的遮挡。\n\n" +
+                "面板透明度：答案小窗整体的不透明度，调低可以让小窗后面的内容透出来。\n\n" +
                 "框体宽度：答案小窗的宽度，默认 280dp。觉得框体太大就调小，阅读长题干时调大。\n\n" +
                 "框体高度：答案小窗最多能有多高，默认 360dp（120–720）。内容矮时按内容显示，" +
                 "超过这个高度才在框内滚动；所以调小只会裁剪超长内容，不会把短内容拉出空白。"
         ) {
+            Text("简洁模式", fontSize = 11.5.sp, color = pal.title, fontWeight = FontWeight.Bold)
+            SegRow(
+                options = listOf("关闭", "开启"),
+                selected = if (compact) 1 else 0,
+                enabled = !running
+            ) { compact = it == 1; host.setCompactMode(compact) }
+            Spacer(Modifier.height(2.dp))
             ParamSlider(
                 label = "展示候选数：$topK 条",
                 value = topK.toFloat(), range = 1f..5f, steps = 3,
@@ -632,6 +644,11 @@ internal fun ParamsTab(host: AppHost) {
                 value = alpha, range = 0.3f..1f,
                 enabled = !running
             ) { alpha = it; host.setBarAlpha(it) }
+            ParamSlider(
+                label = "面板透明度：${(panelAlpha * 100).toInt()}%",
+                value = panelAlpha, range = 0.3f..1f,
+                enabled = !running
+            ) { panelAlpha = it; host.setPanelAlpha(it) }
             ParamSlider(
                 label = "框体宽度：${panelW}dp",
                 value = panelW.toFloat(), range = 220f..380f, steps = 7,

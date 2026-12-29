@@ -338,10 +338,15 @@ object OverlayUi {
         panel: LinearLayout,
         outcome: RecognizeOutcome?,
         dark: Boolean,
-        onClose: () -> Unit
+        onClose: () -> Unit,
+        compact: Boolean = false
     ) {
         panel.removeAllViews()
         val p = palette(dark)
+        if (compact) {
+            renderCompactPanel(ctx, panel, outcome, dark, onClose)
+            return
+        }
 
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -488,6 +493,85 @@ object OverlayUi {
             setOnClickListener { copyToClipboard(ctx, buildCopyText(ctx, outcome)) }
         })
         panel.addView(footer)
+    }
+
+    /** 简洁模式：仅渲染题干、选项与答案（选择题显示「字母. 选项文本」）。 */
+    private fun renderCompactPanel(
+        ctx: Context,
+        panel: LinearLayout,
+        outcome: RecognizeOutcome?,
+        dark: Boolean,
+        onClose: () -> Unit
+    ) {
+        val p = palette(dark)
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            tag = TAG_DRAG_HANDLE
+            setPadding(0, 0, 0, dp(ctx, 2f))
+        }
+        header.addView(
+            View(ctx).apply {
+                background = rounded(p.sub, dp(ctx, 2f).toFloat())
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(ctx, 7f)
+            }
+        )
+        header.addView(tv(ctx, "✕", 13f, p.sub, bold = true).apply {
+            setPadding(dp(ctx, 8f), dp(ctx, 2f), dp(ctx, 2f), dp(ctx, 2f))
+            setOnClickListener { onClose() }
+        })
+        panel.addView(header)
+
+        if (outcome == null) {
+            panel.addView(tv(ctx, "正在识别…", 12f, p.sub).apply {
+                setPadding(0, dp(ctx, 4f), 0, dp(ctx, 4f))
+            })
+            return
+        }
+
+        val item = outcome.top.firstOrNull()?.item
+        val question = item?.question?.takeIf { it.isNotBlank() } ?: outcome.ocrText
+        if (question.isNotBlank()) {
+            panel.addView(tv(ctx, question, 12.5f, p.text).apply {
+                setPadding(0, dp(ctx, 2f), 0, dp(ctx, 6f))
+            })
+        }
+
+        val options = item?.options.orEmpty()
+        val questionAlreadyHasOptions = options.isNotEmpty() && question.contains(options.first())
+        if (!questionAlreadyHasOptions) {
+            options.forEachIndexed { i, opt ->
+                panel.addView(tv(ctx, "${('A'.code + i).toChar()}. $opt", 11.5f, p.text).apply {
+                    setPadding(dp(ctx, 6f), dp(ctx, 1f), 0, dp(ctx, 1f))
+                })
+            }
+        }
+
+        val answer = when {
+            item != null && item.answerLetters.isNotEmpty() ->
+                item.answerLetters.joinToString("、") { letter ->
+                    val idx = letter[0] - 'A'
+                    val text = options.getOrNull(idx).orEmpty()
+                    if (text.isNotEmpty()) "$letter. $text" else letter
+                }
+            item != null -> com.banana.search.core.QuestionTypes.answerText(
+                com.banana.search.core.QuestionTypes.infer(item.question, item.type, item.answers),
+                item.answers
+            )
+            outcome.cloudAnswer.isNotBlank() -> "答案：${outcome.cloudAnswer}"
+            else -> ""
+        }
+        if (answer.isNotBlank()) {
+            panel.addView(tv(ctx, answer, 12.5f, p.green, bold = true).apply {
+                setPadding(0, dp(ctx, 6f), 0, dp(ctx, 2f))
+            })
+        } else if (!outcome.ok || item == null) {
+            panel.addView(tv(ctx, outcome.message.ifBlank { "未找到可用答案" }, 11f, p.sub).apply {
+                setPadding(0, dp(ctx, 4f), 0, dp(ctx, 2f))
+            })
+        }
     }
 
     private fun sectionTitle(ctx: Context, text: String, dark: Boolean): TextView =

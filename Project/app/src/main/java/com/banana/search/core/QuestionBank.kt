@@ -11,7 +11,9 @@ data class BankItem(
     val answers: List<String>,
     val type: String,
     val blankCount: Int,
-    val batchId: String = ""
+    val batchId: String = "",
+    val options: List<String> = emptyList(),
+    val answerLetters: List<String> = emptyList()
 ) {
 
     val shingles: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -55,7 +57,9 @@ object QuestionBank {
                         answers = q.answers,
                         type = q.type,
                         blankCount = q.blankCount,
-                        batchId = batch.id
+                        batchId = batch.id,
+                        options = q.options,
+                        answerLetters = deriveAnswerLetters(q.options, q.answers)
                     )
                 )
             }
@@ -65,6 +69,18 @@ object QuestionBank {
         cachedSelfCheck = null
         loaded.set(true)
         return list.size
+    }
+
+    /** 由已保存的选项文本反推答案字母；选项重复或答案与选项不一致时返回空列表，展示时回退纯文本。 */
+    private fun deriveAnswerLetters(options: List<String>, answers: List<String>): List<String> {
+        if (options.isEmpty() || answers.isEmpty()) return emptyList()
+        val out = ArrayList<String>(answers.size)
+        for (a in answers) {
+            val idx = options.indexOf(a)
+            if (idx < 0 || idx > 25) return emptyList()
+            out.add(('A'.code + idx).toChar().toString())
+        }
+        return out
     }
 
     private fun buildIdf(bank: List<BankItem>): Map<String, Double> {

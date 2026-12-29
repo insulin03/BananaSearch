@@ -61,6 +61,10 @@ interface AppHost {
     fun setPanelHeight(v: Int)
     fun barAlpha(): Float
     fun setBarAlpha(v: Float)
+    fun panelAlpha(): Float
+    fun setPanelAlpha(v: Float)
+    fun compactMode(): Boolean
+    fun setCompactMode(v: Boolean)
     fun cropTop(): Float
     fun setCropTop(v: Float)
     fun cropBottom(): Float

@@ -373,11 +373,13 @@ class OverlayService : Service() {
             if (restored) {
                 bar.postDelayed({ if (barVisible) lastOutcome?.let { renderOutcome(it) } }, 170)
             }
-            AppLog.i(TAG, "五个方块按钮已展开" + if (restored) "，答案小窗已恢复显示" else "")
+            AppLog.i(TAG, "六个方块按钮已展开" + if (restored) "，答案小窗已恢复显示" else "")
         }
     }
 
-    internal fun applyBarAlpha() {        val a = settings.barAlpha
+    internal fun applyBarAlpha() {
+        val a = settings.barAlpha
+        val pa = settings.panelAlpha
         runCatching {
             buttonBar?.let {
                 it.alpha = a
@@ -387,6 +389,12 @@ class OverlayService : Service() {
                 it.alpha = a
                 circleParams?.let { p -> wm.updateViewLayout(it, p) }
             }
+            panel?.let { root ->
+                if (root.alpha > 0f) {
+                    root.alpha = pa
+                    panelParams?.let { p -> wm.updateViewLayout(root, p) }
+                }
+            }
         }
     }
 
@@ -395,6 +403,18 @@ class OverlayService : Service() {
 
         OverlayUi.setItemLabel(item, if (panel != null) "隐藏" else "显示")
         OverlayUi.setItemActive(this, item, panel != null, settings.darkTheme)
+    }
+
+    /** 结果小窗未打开时，用「显示」按钮短暂高亮代替悬浮提示条，不遮挡屏幕内容。 */
+    internal fun pulseShowButton() {
+        val item = showButton ?: return
+        if (panel != null) return
+        OverlayUi.setItemActive(this, item, true, settings.darkTheme)
+        item.postDelayed({
+            if (showButton === item && panel == null) {
+                OverlayUi.setItemActive(this, item, false, settings.darkTheme)
+            }
+        }, 900L)
     }
 
     internal fun currentRegion(): Rect? {
@@ -494,13 +514,12 @@ class OverlayService : Service() {
                 lastOutcome = outcome
                 settings.lastSummary = "手动搜索：" + outcome.message
                 AppLog.i(TAG, "手动搜索结束：${outcome.tier.label} ${outcome.elapsedMs}ms ${outcome.message}")
-                toast("搜索完成（${outcome.tier.label}）")
-
                 renderOutcome(outcome)
             } catch (t: Throwable) {
                 AppLog.e(TAG, "手动搜索异常", t)
                 toast("搜索异常，详情见应用日志")
             } finally {
+                updateShowButton()
                 busy.set(false)
             }
         }
@@ -528,6 +547,8 @@ class OverlayService : Service() {
         }
         scope.launch {
             val btn = recognizeButton
+            btn?.let { OverlayUi.setItemLabel(it, "识别中") }
+            var completed = false
             try {
                 if (!QuestionBank.isLoaded) {
                     withContext(Dispatchers.IO) { runCatching { QuestionBank.load(this@OverlayService) } }
@@ -580,12 +601,9 @@ class OverlayService : Service() {
                 settings.lastSummary = outcome.message
                 AppLog.i(TAG, "识别结束：${outcome.tier.label} ${outcome.elapsedMs}ms ${outcome.message}")
                 if (panel != null) {
-
                     renderOutcome(outcome)
-                    toast("识别完成（${outcome.tier.label}），小窗已刷新")
-                } else {
-                    toast("识别完成（${outcome.tier.label}）：展开按钮后点「显示」查看")
                 }
+                completed = true
             } catch (t: Throwable) {
                 AppLog.e(TAG, "识别流程崩溃", t)
                 val failed = RecognizeOutcome(
@@ -599,6 +617,8 @@ class OverlayService : Service() {
                 toast("识别异常，详情见应用日志")
             } finally {
                 btn?.let { OverlayUi.setItemLabel(it, "识别") }
+                updateShowButton()
+                if (completed && panel == null) pulseShowButton()
                 busy.set(false)
             }
         }
@@ -659,14 +679,17 @@ class OverlayService : Service() {
         showPanel()
         val p = panel ?: return
         val c = panelContent ?: return
-        OverlayUi.renderPanel(this, c, outcome, settings.darkTheme) { dismissPanel() }
+        OverlayUi.renderPanel(
+            this, c, outcome, settings.darkTheme,
+            onClose = { dismissPanel() }, compact = settings.compactMode
+        )
         recordHistory(outcome)
         attachPanelDrag(p)
         positionPanelAboveButtons(p) {
 
             if (panelFadePending) {
                 panelFadePending = false
-                p.animate().alpha(1f).translationY(0f).setDuration(100).start()
+                p.animate().alpha(settings.panelAlpha).translationY(0f).setDuration(100).start()
             }
         }
         updateShowButton()
@@ -721,7 +744,7 @@ class OverlayService : Service() {
     internal fun setPanelVisible(visible: Boolean) {
         val p = panel ?: return
         runCatching {
-            p.alpha = if (visible) 1f else 0f
+            p.alpha = if (visible) settings.panelAlpha else 0f
             panelParams?.let { wm.updateViewLayout(p, it) }
         }
     }
@@ -829,7 +852,10 @@ class OverlayService : Service() {
             val anchorY = barParams?.y ?: circleParams?.y ?: (screen.y * 0.87f).toInt()
             y = (anchorY - OverlayUi.dp(this@OverlayService, 260f)).coerceAtLeast(0)
         }
-        OverlayUi.renderPanel(this, content, null, settings.darkTheme) { dismissPanel() }
+        OverlayUi.renderPanel(
+            this, content, null, settings.darkTheme,
+            onClose = { dismissPanel() }, compact = settings.compactMode
+        )
         runCatching { wm.addView(root, params) }
             .onFailure { AppLog.e(TAG, "添加结果面板失败", it) }
         panel = root
