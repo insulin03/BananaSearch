@@ -555,6 +555,18 @@ class MainActivity : ComponentActivity(), AppHost {
 
     override fun barAlpha() = settings.barAlpha
     override fun setBarAlpha(v: Float) { settings.barAlpha = v }
+    override fun panelAlpha() = settings.panelAlpha
+    override fun setPanelAlpha(v: Float) {
+        settings.panelAlpha = v
+        notifySettingsChanged()
+    }
+    override fun compactMode() = settings.compactMode
+    override fun setCompactMode(v: Boolean) {
+        settings.compactMode = v
+        if (OverlayService.isRunning) {
+            runCatching { OverlayService.refresh(this, rebuildTheme = true) }
+        }
+    }
     override fun panelWidthDp() = settings.panelWidthDp
     override fun panelHeightDp() = settings.panelHeightDp
     override fun setPanelWidth(v: Int) { settings.panelWidthDp = v; notifySettingsChanged() }

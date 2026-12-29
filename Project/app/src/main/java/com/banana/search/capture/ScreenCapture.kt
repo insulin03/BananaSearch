@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -129,12 +130,17 @@ class ScreenCapture(
         mode = MODE_FULL
         prepare()
 
-        delay(40)
-        val got = withTimeoutOrNull(timeoutMs) {
-            while (fullSequence <= before) delay(16)
-            true
-        } ?: false
-        restore()
+        val got = try {
+            delay(40)
+            withTimeoutOrNull(timeoutMs) {
+                while (fullSequence <= before) delay(16)
+                true
+            } ?: false
+        } finally {
+            restore()
+            // 抓帧结束后立即停止逐帧转换，避免空闲时每帧分配全屏 Bitmap
+            mode = MODE_NONE
+        }
         if (!got) {
             AppLog.w(TAG, "等待全分辨率帧超时（${timeoutMs}ms）")
             return null
@@ -161,6 +167,11 @@ class ScreenCapture(
         }
     }
 
+    /** 复用同一张全屏 Bitmap，避免每次抓帧重新分配 ARGB_8888 内存 */
+    private fun reusableFull(): Bitmap =
+        full?.takeIf { !it.isRecycled && it.width == width && it.height == height }
+            ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { full = it }
+
     private fun imageToBitmap(image: Image): Bitmap? {
         val plane = image.planes.firstOrNull() ?: return null
         val buffer: ByteBuffer = plane.buffer
@@ -170,9 +181,7 @@ class ScreenCapture(
         val rowPadding = rowStride - pixelStride * width
 
         if (rowPadding <= 0) {
-            val direct = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            direct.copyPixelsFromBuffer(buffer)
-            return direct
+            return reusableFull().apply { copyPixelsFromBuffer(buffer) }
         }
 
         val paddedWidth = width + rowPadding / pixelStride
@@ -183,7 +192,7 @@ class ScreenCapture(
             scratchBitmap = fresh
         }
         scratch.copyPixelsFromBuffer(buffer)
-        return Bitmap.createBitmap(scratch, 0, 0, width, height)
+        return reusableFull().apply { Canvas(this).drawBitmap(scratch, 0f, 0f, null) }
     }
 
     fun release() {
@@ -198,6 +207,7 @@ class ScreenCapture(
         runCatching { thread?.quitSafely() }
         thread = null
         handler = null
+        runCatching { full?.recycle() }
         full = null
         scratchBitmap?.recycle()
         scratchBitmap = null

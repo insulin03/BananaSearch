@@ -99,6 +99,14 @@ class Settings(context: Context) {
         get() = sp.getFloat(K_BAR_ALPHA, 0.94f)
         set(v) = sp.edit().putFloat(K_BAR_ALPHA, v.coerceIn(0.3f, 1f)).apply()
 
+    var panelAlpha: Float
+        get() = sp.getFloat(K_PANEL_ALPHA, 0.94f)
+        set(v) = sp.edit().putFloat(K_PANEL_ALPHA, v.coerceIn(0.3f, 1f)).apply()
+
+    var compactMode: Boolean
+        get() = sp.getBoolean(K_COMPACT_MODE, false)
+        set(v) = sp.edit().putBoolean(K_COMPACT_MODE, v).apply()
+
     var soundEnabled: Boolean
         get() = sp.getBoolean(K_SOUND, true)
         set(v) = sp.edit().putBoolean(K_SOUND, v).apply()
@@ -149,6 +157,8 @@ class Settings(context: Context) {
         const val K_CROP_TOP = "crop_top"
         const val K_CROP_BOTTOM = "crop_bottom"
         const val K_BAR_ALPHA = "bar_alpha"
+        const val K_PANEL_ALPHA = "panel_alpha"
+        const val K_COMPACT_MODE = "compact_mode"
         const val K_PANEL_W = "panel_width_dp"
         const val K_PANEL_H = "panel_height_dp"
         const val K_DARK = "dark_theme"

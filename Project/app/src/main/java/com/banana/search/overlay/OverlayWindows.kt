@@ -75,7 +75,7 @@ import kotlin.math.abs
         recognizeButton = recognize
         showButton = show
 
-        val buttons = listOf(select, full, recognize, show, manual, stop)
+        val buttons = listOf(recognize, show, full, select, manual, stop)
         buttons.forEachIndexed { index, view ->
 
             bar.addView(
